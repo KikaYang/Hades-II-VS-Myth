@@ -2,7 +2,7 @@
 
 A knowledge graph comparing character relationships in *Hades II* against the classical Greek mythology it's based on. DHDK project (Knowledge Representation & Extraction).
 
-**[→ View the live site](#)** *(add your GitHub Pages link here once it's live)*
+**[→ View the live site](#)**
 
 ---
 
