@@ -9374,14 +9374,6 @@ ont:injured_by a owl:ObjectProperty ;
     owl:equivalentProperty ont:injured_by ;
     owl:sameAs ont:injured_by .
 
-ont:inspiredBy a owl:ObjectProperty ;
-    rdfs:label "inspired by" ;
-    rdfs:subPropertyOf ont:inspiredBy,
-        ont:narrativeRelation,
-        ont:relatedTo ;
-    owl:equivalentProperty ont:inspiredBy ;
-    owl:sameAs ont:inspiredBy .
-
 ont:killed a owl:ObjectProperty ;
     rdfs:label "killed" ;
     rdfs:subPropertyOf ont:killed,
@@ -9567,6 +9559,15 @@ ont:persecutes a owl:ObjectProperty ;
         ont:relatedTo ;
     owl:equivalentProperty ont:persecutes ;
     owl:sameAs ont:persecutes .
+
+ont:possibleContinuationOf a owl:ObjectProperty ;
+    rdfs:label "possible continuation of" ;
+    rdfs:comment "Hinted by multiple in-game details but explicitly left unconfirmed by the game's own text. Deliberately weaker than owl:sameAs — asserts a suggested narrative continuity, not a confirmed identity." ;
+    rdfs:subPropertyOf ont:narrativeRelation,
+        ont:possibleContinuationOf,
+        ont:relatedTo ;
+    owl:equivalentProperty ont:possibleContinuationOf ;
+    owl:sameAs ont:possibleContinuationOf .
 
 ont:pranked a owl:ObjectProperty ;
     rdfs:label "pranked" ;
@@ -11266,10 +11267,10 @@ ent:Dusa a ont:Character,
         <http://www.wikidata.org/entity/Q37122> ;
     ont:functionalRelation ent:Nyx,
         <http://www.wikidata.org/entity/Q131203> ;
-    ont:hasDescription "Gorgon-headed maid" ;
+    ont:hasDescription "Gorgon" ;
     ont:hasSourceURL "https://hades.fandom.com/wiki/Dusa"^^xsd:string ;
-    ont:inspiredBy <http://www.wikidata.org/entity/Q160730> ;
     ont:narrativeRelation <http://www.wikidata.org/entity/Q160730> ;
+    ont:possibleContinuationOf <http://www.wikidata.org/entity/Q160730> ;
     ont:relatedTo ent:Athena,
         ent:Nyx,
         <http://www.wikidata.org/entity/Q131203>,

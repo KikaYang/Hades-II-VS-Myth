@@ -5880,10 +5880,6 @@ ont:injured_by a owl:ObjectProperty ;
     rdfs:label "injured by" ;
     rdfs:subPropertyOf ont:narrativeRelation .
 
-ont:inspiredBy a owl:ObjectProperty ;
-    rdfs:label "inspired by" ;
-    rdfs:subPropertyOf ont:narrativeRelation .
-
 ont:killed a owl:ObjectProperty ;
     rdfs:label "killed" ;
     rdfs:subPropertyOf ont:narrativeRelation ;
@@ -5979,6 +5975,11 @@ ont:performed a owl:ObjectProperty ;
 ont:persecutes a owl:ObjectProperty ;
     rdfs:label "persecutes" ;
     rdfs:subPropertyOf ont:conflictRelation .
+
+ont:possibleContinuationOf a owl:ObjectProperty ;
+    rdfs:label "possible continuation of" ;
+    rdfs:comment "Hinted by multiple in-game details but explicitly left unconfirmed by the game's own text. Deliberately weaker than owl:sameAs — asserts a suggested narrative continuity, not a confirmed identity." ;
+    rdfs:subPropertyOf ont:narrativeRelation .
 
 ont:pranked a owl:ObjectProperty ;
     rdfs:label "pranked" ;
@@ -6599,9 +6600,9 @@ ent:Crossroads_Resistance a ont:Group ;
 
 ent:Dusa a ont:Monster ;
     rdfs:label "Dusa" ;
-    ont:hasDescription "Gorgon-headed maid" ;
+    ont:hasDescription "Gorgon" ;
     ont:hasSourceURL "https://hades.fandom.com/wiki/Dusa"^^xsd:string ;
-    ont:inspiredBy <http://www.wikidata.org/entity/Q160730> .
+    ont:possibleContinuationOf <http://www.wikidata.org/entity/Q160730> .
 
 ent:Ghosts a ont:Group ;
     rdfs:label "Ghosts" .
