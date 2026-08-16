@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Hades II — Game vs Myth relationship network</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+  :root {
+    --bg: #0A0908;
+    --panel: #131110;
+    --border: #332C24;
+    --text-primary: #F0E6D2;
+    --text-secondary: #9C9184;
+    --game-accent: #E8B830;
+    --myth-accent: #D4142B;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: 'Inter', -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text-primary);
+  }
+  header {
+    padding: 24px 32px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+  }
+  h1 {
+    font-size: 20px;
+    font-weight: 600;
+    margin: 0 0 4px;
+  }
+  .sub {
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+  .controls {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 12px 32px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .controls label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  #search {
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 13px;
+    width: 200px;
+  }
+  #reset-btn {
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--panel);
+    cursor: pointer;
+    font-size: 13px;
+  }
+  #reset-btn:hover { background: var(--bg); }
+  .panels {
+    display: flex;
+    gap: 1px;
+    background: var(--border);
+  }
+  .panel {
+    flex: 1;
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .panel-title {
+    padding: 10px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .panel-title .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .game .dot { background: var(--game-accent); }
+  .myth .dot { background: var(--myth-accent); }
+  .panel-title .count { font-weight: 400; color: var(--text-secondary); font-size: 12px; }
+  svg { display: block; width: 100%; height: 640px; cursor: grab; }
+  svg:active { cursor: grabbing; }
+  .node { cursor: pointer; }
+  .node circle { stroke: #0A0908; stroke-width: 1.4px; }
+  .node text { font-size: 10px; fill: var(--text-primary); pointer-events: none; }
+  .link { stroke-opacity: 0.55; fill: none; }
+  .link-label { font-size: 8px; fill: var(--text-secondary); pointer-events: none; }
+  .dim { opacity: 0.08; }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    padding: 10px 32px 16px;
+    background: var(--panel);
+    font-size: 12px;
+    color: var(--text-secondary);
+    border-top: 1px solid var(--border);
+  }
+  .legend-item { display: flex; align-items: center; gap: 5px; }
+  .legend-swatch { width: 12px; height: 3px; border-radius: 2px; }
+  #tooltip {
+    position: fixed;
+    pointer-events: none;
+    background: #100D0A;
+    color: #F0E6D2;
+    font-size: 12px;
+    padding: 5px 9px;
+    border-radius: 5px;
+    max-width: 260px;
+    z-index: 1000;
+    display: none;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Hades II relationship network — game vs myth</h1>
+  <div class="sub">Force-directed graph built from the project's characters + relations dataset. Drag nodes, scroll to zoom, click a node to isolate its connections.</div>
+</header>
+
+<div class="controls">
+  <input id="search" type="text" placeholder="Search a character…">
+  <button id="reset-btn">Reset view</button>
+  <label><input type="checkbox" id="toggle-labels" checked> Show labels</label>
+  <span class="sub" id="hint">Click any node to highlight its neighbors. Click empty space to clear.</span>
+</div>
+
+<div class="panels">
+  <div class="panel game">
+    <div class="panel-title"><span class="dot"></span>Game context <span class="count" id="game-count"></span></div>
+    <svg id="svg-game"></svg>
+  </div>
+  <div class="panel myth">
+    <div class="panel-title"><span class="dot"></span>Myth context <span class="count" id="myth-count"></span></div>
+    <svg id="svg-myth"></svg>
+  </div>
+</div>
+
+<div class="legend" id="legend"></div>
+<div id="tooltip"></div>
+
+<script>const GRAPH_DATA = {"nodes": [{"id": "Achilles", "type": ""}, {"id": "Aether", "type": ""}, {"id": "Ananke", "type": ""}, {"id": "Aphrodite", "type": "Goddess of love"}, {"id": "Apollo", "type": "Olympian god"}, {"id": "Arachne", "type": "Weaver / Mortal mythological figure"}, {"id": "Ares", "type": "God of war"}, {"id": "Artemis", "type": "Goddess of the hunt"}, {"id": "Asteria", "type": ""}, {"id": "Athena", "type": "Goddess of wisdom"}, {"id": "Cerberus", "type": "Underworld beast"}, {"id": "Chaos", "type": "Primordial entity"}, {"id": "Charon", "type": "Underworld ferryman"}, {"id": "Children", "type": ""}, {"id": "Chronos", "type": "Primordial god of Time"}, {"id": "Chronos_personification", "type": "Primordial personification of Time (Orphic cosmogony)"}, {"id": "Circe", "type": "Sorceress"}, {"id": "Codex", "type": ""}, {"id": "Cronus", "type": "Titan"}, {"id": "Crossroads", "type": ""}, {"id": "Crossroads Resistance", "type": ""}, {"id": "Curiosity", "type": ""}, {"id": "Death", "type": ""}, {"id": "Demeter", "type": "Harvest goddess"}, {"id": "Dionysus", "type": "God of wine"}, {"id": "Doorways", "type": ""}, {"id": "Dora", "type": "Shade / Ghost"}, {"id": "Dusa", "type": "Gorgon-headed maid"}, {"id": "Echo", "type": "Nymph"}, {"id": "Eileithyia", "type": ""}, {"id": "Endless_Winter", "type": ""}, {"id": "Eos", "type": ""}, {"id": "Epimetheus", "type": "Titan"}, {"id": "Erebus", "type": ""}, {"id": "Eris", "type": "Goddess of strife"}, {"id": "Evils", "type": ""}, {"id": "Forgetfulness", "type": ""}, {"id": "Gaia", "type": ""}, {"id": "Ghosts", "type": ""}, {"id": "Gods", "type": ""}, {"id": "Great_Famine", "type": ""}, {"id": "Hades", "type": "God of the Underworld"}, {"id": "Harvest", "type": ""}, {"id": "Hebe", "type": ""}, {"id": "Hecate", "type": "Goddess of witchcraft / liminal deity"}, {"id": "Helios", "type": ""}, {"id": "Hemera", "type": ""}, {"id": "Hephaestus", "type": "Forge god"}, {"id": "Hera", "type": "Queen of the gods"}, {"id": "Heracles", "type": "Demigod hero"}, {"id": "Hermes", "type": "Messenger god"}, {"id": "Hestia", "type": "Hearth goddess"}, {"id": "Hope", "type": ""}, {"id": "Hyperion", "type": ""}, {"id": "Hypnos", "type": "God of sleep"}, {"id": "Icarus", "type": "Mortal mythological figure"}, {"id": "Jar", "type": ""}, {"id": "Jars", "type": ""}, {"id": "Liminality", "type": ""}, {"id": "Madness", "type": ""}, {"id": "Makaria", "type": ""}, {"id": "Marriage", "type": ""}, {"id": "Medea", "type": "Sorceress"}, {"id": "Megaera", "type": "Fury (one of the three Erinyes)"}, {"id": "Melinoë", "type": "Chthonic goddess / Underworld deity"}, {"id": "Moon", "type": ""}, {"id": "Moros", "type": "Personification of doom"}, {"id": "Myrmidons", "type": ""}, {"id": "Narcissus", "type": "Mortal mythological figure"}, {"id": "Necromancy", "type": ""}, {"id": "Nemesis", "type": "Goddess of retribution"}, {"id": "Night", "type": ""}, {"id": "Nightmares", "type": ""}, {"id": "Nyx", "type": "Primordial goddess"}, {"id": "Odysseus", "type": "Greek hero"}, {"id": "Olympians", "type": ""}, {"id": "Pandora", "type": ""}, {"id": "Paris", "type": ""}, {"id": "Patroclus", "type": ""}, {"id": "Peleus", "type": ""}, {"id": "Persephone", "type": "Queen of the Underworld"}, {"id": "Persephone_Hades_union", "type": ""}, {"id": "Persephone_abduction", "type": ""}, {"id": "Perses", "type": ""}, {"id": "Polyphemus", "type": "Cyclops"}, {"id": "Poseidon", "type": "Sea god"}, {"id": "Prometheus", "type": "Titan"}, {"id": "Rhea", "type": ""}, {"id": "Scylla", "type": "Sea monster"}, {"id": "Selene", "type": "Moon goddess"}, {"id": "Shades", "type": ""}, {"id": "Tartarus", "type": ""}, {"id": "Thanatos", "type": "Personification of Death"}, {"id": "The Fates", "type": "Fate deities"}, {"id": "Theia", "type": ""}, {"id": "Thetis", "type": ""}, {"id": "Time", "type": ""}, {"id": "Titans", "type": ""}, {"id": "Typhon", "type": "Monstrous giant"}, {"id": "Underworld", "type": ""}, {"id": "Uranus", "type": ""}, {"id": "Vegetation/Spring", "type": ""}, {"id": "Wealth", "type": ""}, {"id": "Witchcraft", "type": ""}, {"id": "Zagreus", "type": "Chthonic god"}, {"id": "Zeus", "type": "King of the gods"}], "edges": [{"source": "Chronos", "target": "Typhon", "relation": "ally_of", "category": "alliance", "context": "game"}, {"source": "Chronos", "target": "Prometheus", "relation": "ally_of", "category": "alliance", "context": "game"}, {"source": "Chronos", "target": "Olympians", "relation": "enemy_of", "category": "conflict", "context": "game"}, {"source": "Chronos", "target": "Hades", "relation": "father_of", "category": "family", "context": "game"}, {"source": "Chronos", "target": "Poseidon", "relation": "father_of", "category": "family", "context": "game"}, {"source": "Chronos", "target": "Zeus", "relation": "father_of", "category": "family", "context": "game"}, {"source": "Chronos", "target": "Tartarus", "relation": "guardian_of", "category": "functional", "context": "game"}, {"source": "Chronos", "target": "Persephone", "relation": "imprisons", "category": "conflict", "context": "game"}, {"source": "Chronos", "target": "Zagreus", "relation": "imprisons", "category": "conflict", "context": "game"}, {"source": "Chronos", "target": "Nyx", "relation": "imprisons", "category": "conflict", "context": "game"}, {"source": "Chronos", "target": "Hades", "relation": "overthrown_by", "category": "conflict", "context": "game"}, {"source": "Chronos", "target": "Poseidon", "relation": "overthrown_by", "category": "conflict", "context": "game"}, {"source": "Chronos", "target": "Zeus", "relation": "overthrown_by", "category": "conflict", "context": "game"}, {"source": "Chronos", "target": "Melinoë", "relation": "reconciled_with", "category": "narrative", "context": "game"}, {"source": "Chronos", "target": "Charon", "relation": "rival_of", "category": "conflict", "context": "game"}, {"source": "Demeter", "target": "Zeus", "relation": "ally_of", "category": "alliance", "context": "game"}, {"source": "Demeter", "target": "Endless_Winter", "relation": "caused", "category": "narrative", "context": "game"}, {"source": "Demeter", "target": "Hyperion", "relation": "daughter_of", "category": "family", "context": "game"}, {"source": "Demeter", "target": "Theia", "relation": "daughter_of", "category": "family", "context": "game"}, {"source": "Demeter", "target": "Hyperion", "relation": "defeated", "category": "conflict", "context": "game"}, {"source": "Demeter", "target": "Hades", "relation": "disapproves_of", "category": "social", "context": "game"}, {"source": "Demeter", "target": "Persephone", "relation": "estranged_from", "category": "conflict", "context": "game"}, {"source": "Demeter", "target": "Zagreus", "relation": "gives_boons_to", "category": "alliance", "context": "game"}, {"source": "Demeter", "target": "Melinoë", "relation": "gives_boons_to", "category": "alliance", "context": "game"}, {"source": "Demeter", "target": "Zagreus", "relation": "grandmother_of", "category": "family", "context": "game"}, {"source": "Demeter", "target": "Melinoë", "relation": "grandmother_of", "category": "family", "context": "game"}, {"source": "Demeter", "target": "Persephone", "relation": "mother_of", "category": "family", "context": "game"}, {"source": "Demeter", "target": "Persephone", "relation": "reconciled_with", "category": "narrative", "context": "game"}, {"source": "Demeter", "target": "Helios", "relation": "sibling_of", "category": "family", "context": "game"}, {"source": "Demeter", "target": "Selene", "relation": "sibling_of", "category": "family", "context": "game"}, {"source": "Demeter", "target": "Eos", "relation": "sibling_of", "category": "family", "context": "game"}, {"source": "Dora", "target": "Shades", "relation": "associated_with", "category": "symbolic", "context": "game"}, {"source": "Dora", "target": "Forgetfulness", "relation": "associated_with", "category": "symbolic", "context": "game"}, {"source": "Dora", "target": "Death", "relation": "associated_with", "category": "symbolic", "context": "game"}, {"source": "Dora", "target": "Epimetheus", "relation": "connected_to", "category": "mythology", "context": "game"}, {"source": "Dora", "target": "Jars", "relation": "dislikes", "category": "narrative", "context": "game"}, {"source": "Dora", "target": "Melinoë", "relation": "friend_of", "category": "social", "context": "game"}, {"source": "Dora", "target": "Pandora", "relation": "implied_as", "category": "mythology", "context": "game"}, {"source": "Dora", "target": "Crossroads", "relation": "resides_in", "category": "functional", "context": "game"}, {"source": "Hades", "target": "Hecate", "relation": "ally_of", "category": "alliance", "context": "game"}, {"source": "Hades", "target": "Cerberus", "relation": "companion_of", "category": "social", "context": "game"}, {"source": "Hades", "target": "Zagreus", "relation": "father_of", "category": "family", "context": "game"}, {"source": "Hades", "target": "Melinoë", "relation": "father_of", "category": "family", "context": "game"}, {"source": "Hades", "target": "Melinoë", "relation": "gives_boons_to", "category": "alliance", "context": "game"}, {"source": "Hades", "target": "Persephone", "relation": "husband_of", "category": "family", "context": "game"}, {"source": "Hades", "target": "Chronos", "relation": "imprisoned_by", "category": "conflict", "context": "game"}, {"source": "Hades", "target": "Underworld", "relation": "ruler_of", "category": "functional", "context": "game"}, {"source": "Hades", "target": "Zeus", "relation": "sibling_of", "category": "family", "context": "game"}, {"source": "Hades", "target": "Poseidon", "relation": "sibling_of", "category": "family", "context": "game"}, {"source": "Hecate", "target": "Witchcraft", "relation": "associated_with", "category": "mythology", "context": "game"}, {"source": "Hecate", "target": "Moon", "relation": "associated_with", "category": "mythology", "context": "game"}, {"source": "Hecate", "target": "Crossroads", "relation": "associated_with", "category": "mythology", "context": "game"}, {"source": "Hecate", "target": "Crossroads Resistance", "relation": "leader_of", "category": "alliance", "context": "game"}, {"source": "Hecate", "target": "Melinoë", "relation": "mentor_of", "category": "mentorship", "context": "game"}, {"source": "Hecate", "target": "Chronos", "relation": "opposes", "category": "conflict", "context": "game"}, {"source": "Melinoë", "target": "Odysseus", "relation": "ally_of", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Moros", "relation": "ally_of", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Charon", "relation": "ally_of", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Icarus", "relation": "ally_of", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Circe", "relation": "ally_of", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Medea", "relation": "ally_of", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Heracles", "relation": "ally_of", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Eris", "relation": "conflicted_with", "category": "conflict", "context": "game"}, {"source": "Melinoë", "target": "Prometheus", "relation": "conflicted_with", "category": "conflict", "context": "game"}, {"source": "Melinoë", "target": "Cerberus", "relation": "conflicted_with", "category": "conflict", "context": "game"}, {"source": "Melinoë", "target": "Hades", "relation": "daughter_of", "category": "family", "context": "game"}, {"source": "Melinoë", "target": "Persephone", "relation": "daughter_of", "category": "family", "context": "game"}, {"source": "Melinoë", "target": "Typhon", "relation": "enemy_of", "category": "conflict", "context": "game"}, {"source": "Melinoë", "target": "Polyphemus", "relation": "enemy_of", "category": "conflict", "context": "game"}, {"source": "Melinoë", "target": "Chronos", "relation": "enemy_of", "category": "conflict", "context": "game"}, {"source": "Melinoë", "target": "Scylla", "relation": "enemy_of", "category": "conflict", "context": "game"}, {"source": "Melinoë", "target": "Dora", "relation": "friend_of", "category": "social", "context": "game"}, {"source": "Melinoë", "target": "Demeter", "relation": "grand_daughter_of", "category": "family", "context": "game"}, {"source": "Melinoë", "target": "The Fates", "relation": "guided_by", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Crossroads Resistance", "relation": "member_of", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Selene", "relation": "receives_boons_from", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Hera", "relation": "receives_boons_from", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Poseidon", "relation": "receives_boons_from", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Apollo", "relation": "receives_boons_from", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Aphrodite", "relation": "receives_boons_from", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Hephaestus", "relation": "receives_boons_from", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Hestia", "relation": "receives_boons_from", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Ares", "relation": "receives_boons_from", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Athena", "relation": "receives_boons_from", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Dionysus", "relation": "receives_boons_from", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Zeus", "relation": "receives_boons_from", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Artemis", "relation": "receives_boons_from", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Hermes", "relation": "receives_boons_from", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Chaos", "relation": "receives_boons_from", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Zagreus", "relation": "sibling_of", "category": "family", "context": "game"}, {"source": "Melinoë", "target": "Hecate", "relation": "student_of", "category": "mentorship", "context": "game"}, {"source": "Melinoë", "target": "Narcissus", "relation": "supported_by", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Echo", "relation": "supported_by", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Arachne", "relation": "supported_by", "category": "alliance", "context": "game"}, {"source": "Melinoë", "target": "Hypnos", "relation": "supported_by", "category": "alliance", "context": "game"}, {"source": "Nyx", "target": "Hades", "relation": "ally_of", "category": "alliance", "context": "game"}, {"source": "Nyx", "target": "Athena", "relation": "ally_of", "category": "alliance", "context": "game"}, {"source": "Nyx", "target": "Chaos", "relation": "daughter_of", "category": "family", "context": "game"}, {"source": "Nyx", "target": "Megaera", "relation": "employer_of", "category": "functional", "context": "game"}, {"source": "Nyx", "target": "Dusa", "relation": "employer_of", "category": "functional", "context": "game"}, {"source": "Nyx", "target": "Chaos", "relation": "estranged_from", "category": "conflict", "context": "game"}, {"source": "Nyx", "target": "Zagreus", "relation": "foster_mother_of", "category": "family", "context": "game"}, {"source": "Nyx", "target": "Persephone", "relation": "friend_of", "category": "social", "context": "game"}, {"source": "Nyx", "target": "Charon", "relation": "parent_of", "category": "family", "context": "game"}, {"source": "Nyx", "target": "Thanatos", "relation": "parent_of", "category": "family", "context": "game"}, {"source": "Nyx", "target": "Hypnos", "relation": "parent_of", "category": "family", "context": "game"}, {"source": "Nyx", "target": "Nemesis", "relation": "parent_of", "category": "family", "context": "game"}, {"source": "Nyx", "target": "Eris", "relation": "parent_of", "category": "family", "context": "game"}, {"source": "Nyx", "target": "Gaia", "relation": "sibling_of", "category": "family", "context": "game"}, {"source": "Nyx", "target": "Tartarus", "relation": "sibling_of", "category": "family", "context": "game"}, {"source": "Nyx", "target": "Erebus", "relation": "sibling_of", "category": "family", "context": "game"}, {"source": "Persephone", "target": "Hecate", "relation": "ally_of", "category": "alliance", "context": "game"}, {"source": "Persephone", "target": "Cerberus", "relation": "companion_of", "category": "social", "context": "game"}, {"source": "Persephone", "target": "Demeter", "relation": "daughter_of", "category": "family", "context": "game"}, {"source": "Persephone", "target": "Chronos", "relation": "imprisoned_by", "category": "conflict", "context": "game"}, {"source": "Persephone", "target": "Zagreus", "relation": "mother_of", "category": "family", "context": "game"}, {"source": "Persephone", "target": "Melinoë", "relation": "mother_of", "category": "family", "context": "game"}, {"source": "Persephone", "target": "Underworld", "relation": "queen_of", "category": "functional", "context": "game"}, {"source": "Persephone", "target": "Hades", "relation": "wife_of", "category": "family", "context": "game"}, {"source": "Zagreus", "target": "Hypnos", "relation": "ally_of", "category": "alliance", "context": "game"}, {"source": "Zagreus", "target": "Athena", "relation": "ally_of", "category": "alliance", "context": "game"}, {"source": "Zagreus", "target": "Charon", "relation": "ally_of", "category": "alliance", "context": "game"}, {"source": "Zagreus", "target": "Hades", "relation": "conflicted_with", "category": "conflict", "context": "game"}, {"source": "Zagreus", "target": "Nyx", "relation": "raised_by", "category": "family", "context": "game"}, {"source": "Zagreus", "target": "Megaera", "relation": "romantic_partner_of", "category": "social", "context": "game"}, {"source": "Zagreus", "target": "Thanatos", "relation": "romantic_partner_of", "category": "social", "context": "game"}, {"source": "Zagreus", "target": "Melinoë", "relation": "sibling_of", "category": "family", "context": "game"}, {"source": "Zagreus", "target": "Hades", "relation": "son_of", "category": "family", "context": "game"}, {"source": "Zagreus", "target": "Persephone", "relation": "son_of", "category": "family", "context": "game"}, {"source": "Zagreus", "target": "Achilles", "relation": "student_of", "category": "mentorship", "context": "game"}, {"source": "Zeus", "target": "Hades", "relation": "estranged_from", "category": "conflict", "context": "game"}, {"source": "Zeus", "target": "Ares", "relation": "father_of", "category": "family", "context": "game"}, {"source": "Zeus", "target": "Hephaestus", "relation": "father_of", "category": "family", "context": "game"}, {"source": "Zeus", "target": "Zagreus", "relation": "gives_boons_to", "category": "alliance", "context": "game"}, {"source": "Zeus", "target": "Melinoë", "relation": "gives_boons_to", "category": "alliance", "context": "game"}, {"source": "Zeus", "target": "Hera", "relation": "husband_of", "category": "family", "context": "game"}, {"source": "Zeus", "target": "Persephone_Hades_union", "relation": "orchestrated", "category": "narrative", "context": "game"}, {"source": "Zeus", "target": "Chronos", "relation": "overthrew", "category": "conflict", "context": "game"}, {"source": "Zeus", "target": "Hades", "relation": "reconciled_with", "category": "narrative", "context": "game"}, {"source": "Zeus", "target": "Olympians", "relation": "ruler_of", "category": "functional", "context": "game"}, {"source": "Zeus", "target": "Hades", "relation": "sibling_of", "category": "family", "context": "game"}, {"source": "Zeus", "target": "Poseidon", "relation": "sibling_of", "category": "family", "context": "game"}, {"source": "Zeus", "target": "Chronos", "relation": "son_of", "category": "family", "context": "game"}, {"source": "Zeus", "target": "Zagreus", "relation": "uncle_of", "category": "family", "context": "game"}, {"source": "Zeus", "target": "Melinoë", "relation": "uncle_of", "category": "family", "context": "game"}, {"source": "Chronos_personification", "target": "Time", "relation": "associated_with", "category": "symbolic", "context": "myth"}, {"source": "Chronos_personification", "target": "Aether", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Chronos_personification", "target": "Erebus", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Chronos_personification", "target": "Nyx", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Chronos_personification", "target": "Hemera", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Chronos_personification", "target": "Ananke", "relation": "husband_of", "category": "family", "context": "myth"}, {"source": "Cronus", "target": "Harvest", "relation": "associated_with", "category": "symbolic", "context": "myth"}, {"source": "Cronus", "target": "Zeus", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Cronus", "target": "Poseidon", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Cronus", "target": "Hades", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Cronus", "target": "Hestia", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Cronus", "target": "Demeter", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Cronus", "target": "Hera", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Cronus", "target": "Rhea", "relation": "husband_of", "category": "family", "context": "myth"}, {"source": "Cronus", "target": "Zeus", "relation": "overthrown_by", "category": "conflict", "context": "myth"}, {"source": "Cronus", "target": "Uranus", "relation": "son_of", "category": "family", "context": "myth"}, {"source": "Cronus", "target": "Gaia", "relation": "son_of", "category": "family", "context": "myth"}, {"source": "Cronus", "target": "Children", "relation": "swallowed", "category": "narrative", "context": "myth"}, {"source": "Demeter", "target": "Harvest", "relation": "associated_with", "category": "symbolic", "context": "myth"}, {"source": "Demeter", "target": "Great_Famine", "relation": "caused", "category": "narrative", "context": "myth"}, {"source": "Demeter", "target": "Zeus", "relation": "consort_of", "category": "family", "context": "myth"}, {"source": "Demeter", "target": "Cronus", "relation": "daughter_of", "category": "family", "context": "myth"}, {"source": "Demeter", "target": "Rhea", "relation": "daughter_of", "category": "family", "context": "myth"}, {"source": "Demeter", "target": "Persephone", "relation": "mother_of", "category": "family", "context": "myth"}, {"source": "Demeter", "target": "Hades", "relation": "sibling_of", "category": "family", "context": "myth"}, {"source": "Demeter", "target": "Zeus", "relation": "sibling_of", "category": "family", "context": "myth"}, {"source": "Demeter", "target": "Poseidon", "relation": "sibling_of", "category": "family", "context": "myth"}, {"source": "Demeter", "target": "Hestia", "relation": "sibling_of", "category": "family", "context": "myth"}, {"source": "Demeter", "target": "Hera", "relation": "sibling_of", "category": "family", "context": "myth"}, {"source": "Hades", "target": "Persephone", "relation": "abducted", "category": "narrative", "context": "myth"}, {"source": "Hades", "target": "Wealth", "relation": "associated_with", "category": "symbolic", "context": "myth"}, {"source": "Hades", "target": "Zeus", "relation": "brother_of", "category": "family", "context": "myth"}, {"source": "Hades", "target": "Poseidon", "relation": "brother_of", "category": "family", "context": "myth"}, {"source": "Hades", "target": "Demeter", "relation": "brother_of", "category": "family", "context": "myth"}, {"source": "Hades", "target": "Hestia", "relation": "brother_of", "category": "family", "context": "myth"}, {"source": "Hades", "target": "Hera", "relation": "brother_of", "category": "family", "context": "myth"}, {"source": "Hades", "target": "Makaria", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Hades", "target": "Persephone", "relation": "husband_of", "category": "family", "context": "myth"}, {"source": "Hades", "target": "Underworld", "relation": "ruler_of", "category": "functional", "context": "myth"}, {"source": "Hades", "target": "Cronus", "relation": "son_of", "category": "family", "context": "myth"}, {"source": "Hecate", "target": "Witchcraft", "relation": "associated_with", "category": "mythology", "context": "myth"}, {"source": "Hecate", "target": "Necromancy", "relation": "associated_with", "category": "mythology", "context": "myth"}, {"source": "Hecate", "target": "Ghosts", "relation": "associated_with", "category": "mythology", "context": "myth"}, {"source": "Hecate", "target": "Crossroads", "relation": "associated_with", "category": "mythology", "context": "myth"}, {"source": "Hecate", "target": "Doorways", "relation": "associated_with", "category": "mythology", "context": "myth"}, {"source": "Hecate", "target": "Moon", "relation": "associated_with", "category": "mythology", "context": "myth"}, {"source": "Hecate", "target": "Liminality", "relation": "associated_with", "category": "cosmology", "context": "myth"}, {"source": "Hecate", "target": "Perses", "relation": "daughter_of", "category": "family", "context": "myth"}, {"source": "Hecate", "target": "Asteria", "relation": "daughter_of", "category": "family", "context": "myth"}, {"source": "Hecate", "target": "Persephone", "relation": "guides", "category": "mythology", "context": "myth"}, {"source": "Melinoë", "target": "Ghosts", "relation": "associated_with", "category": "mythology", "context": "myth"}, {"source": "Melinoë", "target": "Nightmares", "relation": "associated_with", "category": "mythology", "context": "myth"}, {"source": "Melinoë", "target": "Madness", "relation": "associated_with", "category": "mythology", "context": "myth"}, {"source": "Melinoë", "target": "Underworld", "relation": "associated_with", "category": "mythology", "context": "myth"}, {"source": "Melinoë", "target": "Persephone", "relation": "child_of", "category": "family", "context": "myth"}, {"source": "Melinoë", "target": "Zeus", "relation": "child_of", "category": "family", "context": "myth"}, {"source": "Nyx", "target": "Night", "relation": "associated_with", "category": "symbolic", "context": "myth"}, {"source": "Nyx", "target": "Erebus", "relation": "consort_of", "category": "family", "context": "myth"}, {"source": "Nyx", "target": "Chaos", "relation": "daughter_of", "category": "family", "context": "myth"}, {"source": "Nyx", "target": "Zeus", "relation": "feared_by", "category": "narrative", "context": "myth"}, {"source": "Nyx", "target": "Hypnos", "relation": "parent_of", "category": "family", "context": "myth"}, {"source": "Nyx", "target": "Thanatos", "relation": "parent_of", "category": "family", "context": "myth"}, {"source": "Nyx", "target": "Nemesis", "relation": "parent_of", "category": "family", "context": "myth"}, {"source": "Nyx", "target": "Eris", "relation": "parent_of", "category": "family", "context": "myth"}, {"source": "Nyx", "target": "Moros", "relation": "parent_of", "category": "family", "context": "myth"}, {"source": "Nyx", "target": "Aether", "relation": "parent_of", "category": "family", "context": "myth"}, {"source": "Nyx", "target": "Hemera", "relation": "parent_of", "category": "family", "context": "myth"}, {"source": "Nyx", "target": "Erebus", "relation": "sibling_of", "category": "family", "context": "myth"}, {"source": "Pandora", "target": "Curiosity", "relation": "associated_with", "category": "symbolic", "context": "myth"}, {"source": "Pandora", "target": "Jar", "relation": "associated_with", "category": "symbolic", "context": "myth"}, {"source": "Pandora", "target": "Hope", "relation": "associated_with", "category": "symbolic", "context": "myth"}, {"source": "Pandora", "target": "Gods", "relation": "created_by", "category": "mythology", "context": "myth"}, {"source": "Pandora", "target": "Evils", "relation": "released", "category": "narrative", "context": "myth"}, {"source": "Pandora", "target": "Epimetheus", "relation": "wife_of", "category": "family", "context": "myth"}, {"source": "Persephone", "target": "Hades", "relation": "abducted_by", "category": "narrative", "context": "myth"}, {"source": "Persephone", "target": "Vegetation/Spring", "relation": "associated_with", "category": "symbolic", "context": "myth"}, {"source": "Persephone", "target": "Demeter", "relation": "daughter_of", "category": "family", "context": "myth"}, {"source": "Persephone", "target": "Zeus", "relation": "daughter_of", "category": "family", "context": "myth"}, {"source": "Persephone", "target": "Underworld", "relation": "queen_of", "category": "functional", "context": "myth"}, {"source": "Persephone", "target": "Hades", "relation": "wife_of", "category": "family", "context": "myth"}, {"source": "Zagreus", "target": "Titans", "relation": "dismembered_by", "category": "narrative", "context": "myth"}, {"source": "Zagreus", "target": "Dionysus", "relation": "reborn_as", "category": "mythology", "context": "myth"}, {"source": "Zagreus", "target": "Zeus", "relation": "son_of", "category": "family", "context": "myth"}, {"source": "Zagreus", "target": "Persephone", "relation": "son_of", "category": "family", "context": "myth"}, {"source": "Zeus", "target": "Persephone_abduction", "relation": "consented_to", "category": "narrative", "context": "myth"}, {"source": "Zeus", "target": "Ares", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Zeus", "target": "Hephaestus", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Zeus", "target": "Athena", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Zeus", "target": "Artemis", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Zeus", "target": "Apollo", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Zeus", "target": "Hermes", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Zeus", "target": "Dionysus", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Zeus", "target": "Heracles", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Zeus", "target": "Persephone", "relation": "father_of", "category": "family", "context": "myth"}, {"source": "Zeus", "target": "Hera", "relation": "husband_of", "category": "family", "context": "myth"}, {"source": "Zeus", "target": "Cronus", "relation": "overthrew", "category": "conflict", "context": "myth"}, {"source": "Zeus", "target": "Olympians", "relation": "ruler_of", "category": "functional", "context": "myth"}, {"source": "Zeus", "target": "Cronus", "relation": "son_of", "category": "family", "context": "myth"}, {"source": "Hera", "target": "Hyperion", "relation": "daughter_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Theia", "relation": "daughter_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Hestia", "relation": "sibling_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Demeter", "relation": "sibling_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Helios", "relation": "sibling_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Selene", "relation": "sibling_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Eos", "relation": "sibling_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Hades", "relation": "foster_sibling_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Poseidon", "relation": "foster_sibling_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Zeus", "relation": "wife_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Ares", "relation": "mother_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Hephaestus", "relation": "mother_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Melinoë", "relation": "aunt_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Zagreus", "relation": "aunt_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Persephone", "relation": "aunt_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Circe", "relation": "aunt_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Athena", "relation": "stepmother_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Apollo", "relation": "stepmother_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Artemis", "relation": "stepmother_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Dionysus", "relation": "stepmother_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Heracles", "relation": "stepmother_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Hermes", "relation": "stepmother_of", "category": "family", "context": "game"}, {"source": "Hera", "target": "Melinoë", "relation": "gives_boons_to", "category": "alliance", "context": "game"}, {"source": "Hera", "target": "Zeus", "relation": "ally_of", "category": "alliance", "context": "game"}, {"source": "Hera", "target": "Heracles", "relation": "persecutes", "category": "conflict", "context": "game"}, {"source": "Hera", "target": "Hestia", "relation": "conflicted_with", "category": "conflict", "context": "game"}, {"source": "Hera", "target": "Cronus", "relation": "daughter_of", "category": "family", "context": "myth"}, {"source": "Hera", "target": "Rhea", "relation": "daughter_of", "category": "family", "context": "myth"}, {"source": "Hera", "target": "Zeus", "relation": "sibling_of", "category": "family", "context": "myth"}, {"source": "Hera", "target": "Hades", "relation": "sibling_of", "category": "family", "context": "myth"}, {"source": "Hera", "target": "Poseidon", "relation": "sibling_of", "category": "family", "context": "myth"}, {"source": "Hera", "target": "Demeter", "relation": "sibling_of", "category": "family", "context": "myth"}, {"source": "Hera", "target": "Hestia", "relation": "sibling_of", "category": "family", "context": "myth"}, {"source": "Hera", "target": "Zeus", "relation": "wife_of", "category": "family", "context": "myth"}, {"source": "Hera", "target": "Ares", "relation": "mother_of", "category": "family", "context": "myth"}, {"source": "Hera", "target": "Hephaestus", "relation": "mother_of", "category": "family", "context": "myth"}, {"source": "Hera", "target": "Hebe", "relation": "mother_of", "category": "family", "context": "myth"}, {"source": "Hera", "target": "Eileithyia", "relation": "mother_of", "category": "family", "context": "myth"}, {"source": "Hera", "target": "Heracles", "relation": "persecutes", "category": "conflict", "context": "myth"}, {"source": "Hera", "target": "Marriage", "relation": "associated_with", "category": "symbolic", "context": "myth"}, {"source": "Achilles", "target": "Zagreus", "relation": "mentor_of", "category": "mentorship", "context": "game"}, {"source": "Achilles", "target": "Melinoë", "relation": "mentor_of", "category": "mentorship", "context": "game"}, {"source": "Achilles", "target": "Patroclus", "relation": "romantic_partner_of", "category": "social", "context": "game"}, {"source": "Achilles", "target": "Hades", "relation": "employed_by", "category": "functional", "context": "game"}, {"source": "Achilles", "target": "Chronos", "relation": "imprisoned_by", "category": "conflict", "context": "game"}, {"source": "Achilles", "target": "Megaera", "relation": "ally_of", "category": "social", "context": "game"}, {"source": "Achilles", "target": "Codex", "relation": "author_of", "category": "functional", "context": "game"}, {"source": "Achilles", "target": "Peleus", "relation": "son_of", "category": "family", "context": "myth"}, {"source": "Achilles", "target": "Thetis", "relation": "son_of", "category": "family", "context": "myth"}, {"source": "Achilles", "target": "Patroclus", "relation": "romantic_partner_of", "category": "social", "context": "myth"}, {"source": "Achilles", "target": "Paris", "relation": "killed_by", "category": "conflict", "context": "myth"}, {"source": "Achilles", "target": "Myrmidons", "relation": "leader_of", "category": "functional", "context": "myth"}]};</script>
+<script>
+const CATEGORY_COLORS = {
+  family: '#E2703A',
+  alliance: '#2BA37E',
+  conflict: '#E14545',
+  social: '#D9508A',
+  functional: '#4A9FE8',
+  narrative: '#D9922E',
+  mythology: '#8B7FE0',
+  symbolic: '#6FA83A',
+  mentorship: '#C2542E',
+  cosmology: '#5B4FC2'
+};
+
+function typeColor(t) {
+  t = (t || '').toLowerCase();
+  if (!t) return '#8A8071';
+  if (t.includes('olympian')) return '#378ADD';
+  if (t.includes('chthonic') || t.includes('underworld')) return '#7F77DD';
+  if (t.includes('titan') || t.includes('primordial')) return '#D85A30';
+  if (t.includes('mortal') || t.includes('hero') || t.includes('demigod')) return '#639922';
+  if (t.includes('personifi')) return '#D4537E';
+  if (t.includes('nymph')) return '#1D9E75';
+  if (t.includes('monster') || t.includes('gorgon') || t.includes('cyclops')) return '#C23B3B';
+  return '#6B6558';
+}
+
+const typeById = {};
+GRAPH_DATA.nodes.forEach(n => typeById[n.id] = n.type);
+
+function buildLegend() {
+  const el = document.getElementById('legend');
+  Object.entries(CATEGORY_COLORS).forEach(([k, c]) => {
+    const div = document.createElement('div');
+    div.className = 'legend-item';
+    div.innerHTML = `<span class="legend-swatch" style="background:${c}"></span>${k}`;
+    el.appendChild(div);
+  });
+}
+buildLegend();
+
+function degreeMap(edges) {
+  const deg = {};
+  edges.forEach(e => {
+    deg[e.source] = (deg[e.source] || 0) + 1;
+    deg[e.target] = (deg[e.target] || 0) + 1;
+  });
+  return deg;
+}
+
+function renderGraph(svgId, context, countId) {
+  const edges = GRAPH_DATA.edges.filter(e => e.context === context)
+    .map(e => ({ ...e }));
+  const nodeIds = new Set();
+  edges.forEach(e => { nodeIds.add(e.source); nodeIds.add(e.target); });
+  const nodes = Array.from(nodeIds).map(id => ({ id, type: typeById[id] || '' }));
+  document.getElementById(countId).textContent = `${nodes.length} entities · ${edges.length} relations`;
+
+  const deg = degreeMap(edges);
+
+  const svg = d3.select('#' + svgId);
+  svg.selectAll('*').remove();
+  const width = svg.node().clientWidth || 600;
+  const height = 640;
+  svg.attr('viewBox', [0, 0, width, height]);
+
+  const g = svg.append('g');
+
+  const zoom = d3.zoom().scaleExtent([0.2, 4]).on('zoom', (event) => {
+    g.attr('transform', event.transform);
+  });
+  svg.call(zoom);
+
+  const simulation = d3.forceSimulation(nodes)
+    .force('link', d3.forceLink(edges).id(d => d.id).distance(70).strength(0.35))
+    .force('charge', d3.forceManyBody().strength(-160))
+    .force('center', d3.forceCenter(width / 2, height / 2))
+    .force('collide', d3.forceCollide(d => 8 + Math.sqrt(deg[d.id] || 1) * 2));
+
+  const link = g.append('g').selectAll('path')
+    .data(edges)
+    .join('path')
+    .attr('class', 'link')
+    .attr('stroke', d => CATEGORY_COLORS[d.category] || '#665C4A')
+    .attr('stroke-width', 1.1);
+
+  const node = g.append('g').selectAll('g')
+    .data(nodes)
+    .join('g')
+    .attr('class', 'node')
+    .call(d3.drag()
+      .on('start', dragstarted)
+      .on('drag', dragged)
+      .on('end', dragended));
+
+  node.append('circle')
+    .attr('r', d => 5 + Math.sqrt(deg[d.id] || 1) * 2)
+    .attr('fill', d => typeColor(d.type));
+
+  const labels = node.append('text')
+    .attr('x', d => 7 + Math.sqrt(deg[d.id] || 1) * 2)
+    .attr('y', 3)
+    .text(d => d.id);
+
+  node.on('mouseover', (event, d) => {
+    showTooltip(event, `<b>${d.id}</b>${d.type ? '<br>' + d.type : ''}<br>connections: ${deg[d.id] || 0}`);
+  }).on('mousemove', moveTooltip)
+    .on('mouseout', hideTooltip);
+
+  link.on('mouseover', (event, d) => {
+    showTooltip(event, `${d.source.id || d.source} → <b>${d.relation}</b> → ${d.target.id || d.target}<br><i>${d.category}</i>`);
+  }).on('mousemove', moveTooltip)
+    .on('mouseout', hideTooltip);
+
+  node.on('click', (event, clicked) => {
+    event.stopPropagation();
+    highlight(clicked.id);
+  });
+
+  svg.on('click', () => clearHighlight());
+
+  function highlight(id) {
+    const connected = new Set([id]);
+    edges.forEach(e => {
+      const s = e.source.id || e.source, t = e.target.id || e.target;
+      if (s === id) connected.add(t);
+      if (t === id) connected.add(s);
+    });
+    node.classed('dim', d => !connected.has(d.id));
+    link.classed('dim', d => {
+      const s = e_src(d), t = e_tgt(d);
+      return !(s === id || t === id);
+    });
+  }
+  function e_src(d) { return d.source.id || d.source; }
+  function e_tgt(d) { return d.target.id || d.target; }
+  function clearHighlight() {
+    node.classed('dim', false);
+    link.classed('dim', false);
+  }
+
+  simulation.on('tick', () => {
+    link.attr('d', d => `M${d.source.x},${d.source.y}L${d.target.x},${d.target.y}`);
+    node.attr('transform', d => `translate(${d.x},${d.y})`);
+  });
+
+  function dragstarted(event, d) {
+    if (!event.active) simulation.alphaTarget(0.3).restart();
+    d.fx = d.x; d.fy = d.y;
+  }
+  function dragged(event, d) { d.fx = event.x; d.fy = event.y; }
+  function dragended(event, d) {
+    if (!event.active) simulation.alphaTarget(0);
+    d.fx = null; d.fy = null;
+  }
+
+  return { nodes, edges, node, labels, svg, zoom, highlight, clearHighlight };
+}
+
+const gameGraph = renderGraph('svg-game', 'game', 'game-count');
+const mythGraph = renderGraph('svg-myth', 'myth', 'myth-count');
+
+document.getElementById('toggle-labels').addEventListener('change', (e) => {
+  const show = e.target.checked;
+  gameGraph.labels.style('display', show ? null : 'none');
+  mythGraph.labels.style('display', show ? null : 'none');
+});
+
+document.getElementById('reset-btn').addEventListener('click', () => {
+  [gameGraph, mythGraph].forEach(gr => {
+    gr.clearHighlight();
+    gr.svg.transition().duration(400).call(gr.zoom.transform, d3.zoomIdentity);
+  });
+  document.getElementById('search').value = '';
+});
+
+document.getElementById('search').addEventListener('input', (e) => {
+  const q = e.target.value.trim().toLowerCase();
+  if (!q) { gameGraph.clearHighlight(); mythGraph.clearHighlight(); return; }
+  [gameGraph, mythGraph].forEach(gr => {
+    const match = gr.nodes.find(n => n.id.toLowerCase().includes(q));
+    if (match) gr.highlight(match.id);
+  });
+});
+
+function showTooltip(event, html) {
+  const tip = document.getElementById('tooltip');
+  tip.innerHTML = html;
+  tip.style.display = 'block';
+  moveTooltip(event);
+}
+function moveTooltip(event) {
+  const tip = document.getElementById('tooltip');
+  tip.style.left = (event.clientX + 14) + 'px';
+  tip.style.top = (event.clientY + 14) + 'px';
+}
+function hideTooltip() {
+  document.getElementById('tooltip').style.display = 'none';
+}
+</script>
+</body>
+</html>
